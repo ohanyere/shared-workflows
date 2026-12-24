@@ -5,8 +5,12 @@ case "$1" in
   fs|image)
     [[ -n "$2" && "$2" != -* ]] || exit 2
     ignore=${IGNORE:-.trivyignore}
-    if [[ "$ignore" != .trivyignore ]]; then test -f "$ignore"; fi
+    args=()
+    if [[ "$ignore" != .trivyignore || -e "$ignore" ]]; then
+      test -f "$ignore"
+      args=(--ignorefile "$ignore")
+    fi
     exec trivy "$1" --scanners vuln --severity HIGH,CRITICAL --exit-code 42 \
-      --ignorefile "$ignore" --skip-dirs .shared "$2" ;;
+      "${args[@]}" --skip-dirs .shared "$2" ;;
   *) exit 2 ;;
 esac
