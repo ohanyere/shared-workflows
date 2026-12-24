@@ -1,0 +1,17 @@
+.github/workflows/build.yml OK
+.github/workflows/change-gate.yml OK
+.github/workflows/ci.yml OK
+.github/workflows/deploy.yml OK
+.github/workflows/release.yml OK
+.github/workflows/scan.yml OK
+.github/workflows/self-test.yml OK
+.github/workflows/test-go.yml OK
+actions/risk-label/action.yml OK
+actions/setup-go-cached/action.yml OK
+examples/caller-build.yml OK
+examples/caller-change-gate.yml OK
+examples/caller-deploy.yml OK
+examples/caller-release.yml OK
+examples/caller-scan.yml OK
+examples/caller-test-go.yml OK
+testdata/sample-service/manifests/service.yaml OK

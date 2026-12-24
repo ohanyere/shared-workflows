@@ -1,0 +1,9 @@
+name: deploy caller
+on:
+  workflow_dispatch:
+permissions: {contents: read, id-token: write}
+concurrency: {group: 'caller-${{ github.workflow }}-${{ github.ref }}', cancel-in-progress: "${{ github.event_name == 'pull_request' }}"}
+jobs:
+  check:
+    uses: ohanyere/shared-workflows/.github/workflows/deploy.yml@v1
+    with: {environment: staging}

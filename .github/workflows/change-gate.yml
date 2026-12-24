@@ -1,0 +1,105 @@
+name: change-gate
+on:
+  workflow_call:
+    inputs:
+      directory: {type: string, default: "."}
+      preview.enabled: {type: boolean, default: false}
+      allowlist: {type: string, default: ".trivyignore"}
+      image: {type: string, default: ""}
+permissions:
+  contents: read
+concurrency:
+  group: change-gate-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ inputs.directory }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: ohanyere/shared-workflows
+          ref: ${{ github.repository == 'ohanyere/shared-workflows' && github.sha || 'v1' }}
+          path: .shared
+          persist-credentials: false
+      - uses: ./.shared/actions/setup-go-cached
+        with:
+          directory: ${{ inputs.directory }}
+      - working-directory: ${{ inputs.directory }}
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
+          golangci-lint run --enable errcheck,staticcheck,gosec,revive ./...
+  tests:
+    needs: lint
+    uses: ./.github/workflows/test-go.yml
+    with:
+      directory: ${{ inputs.directory }}
+  policy:
+    needs: tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: ohanyere/shared-workflows
+          ref: ${{ github.repository == 'ohanyere/shared-workflows' && github.sha || 'v1' }}
+          path: .shared
+          persist-credentials: false
+      - working-directory: ${{ inputs.directory }}
+        run: |
+          if [[ -d manifests ]]; then
+            bash "$GITHUB_WORKSPACE/.shared/scripts/tools.sh" policy
+            gobin=$(go env GOPATH)
+            export PATH="$gobin/bin:$PATH"
+            bash "$GITHUB_WORKSPACE/.shared/scripts/policy.sh"
+          fi
+  scan:
+    needs: policy
+    uses: ./.github/workflows/scan.yml
+    with:
+      directory: ${{ inputs.directory }}
+      image: ${{ inputs.image }}
+      allowlist: ${{ inputs.allowlist }}
+  label:
+    needs: scan
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      pull-requests: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: ohanyere/shared-workflows
+          ref: ${{ github.repository == 'ohanyere/shared-workflows' && github.event.pull_request.base.sha || 'v1' }}
+          path: .shared
+          persist-credentials: false
+      - uses: ./.shared/actions/risk-label
+        with:
+          token: ${{ github.token }}
+  preview:
+    needs: scan
+    if: inputs['preview.enabled']
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - working-directory: ${{ inputs.directory }}
+        run: |
+          bash scripts/preview.sh
+          bash scripts/smoke.sh
+  required:
+    if: always()
+    needs: [lint, tests, policy, scan, label, preview]
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<< "$RESULTS"

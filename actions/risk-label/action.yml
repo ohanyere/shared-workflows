@@ -1,0 +1,30 @@
+name: Change risk
+description: Classify PR files and replace stale risk labels
+inputs:
+  token:
+    description: Scoped pull request token
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        PR: ${{ github.event.pull_request.number }}
+      run: |
+        set -euo pipefail
+        [[ "$PR" =~ ^[0-9]+$ ]]
+        repo="repos/$GITHUB_REPOSITORY"
+        label=$(gh api --paginate "$repo/pulls/$PR/files?per_page=100" | bash "$GITHUB_ACTION_PATH/risk.sh")
+        echo "$label"
+        if [[ "$(jq -r .pull_request.head.repo.full_name "$GITHUB_EVENT_PATH")" != "$GITHUB_REPOSITORY" ]]; then
+          exit 0
+        fi
+        endpoint="$repo/issues/$PR/labels"
+        gh api "$endpoint" -f "labels[]=$label" --silent
+        existing=$(gh api --paginate "$endpoint" --jq '.[].name')
+        for old in risk:low risk:medium risk:high; do
+          if [[ "$old" != "$label" ]] && grep -Fxq "$old" <<< "$existing"; then
+            gh api -X DELETE "$endpoint/$old" --silent
+          fi
+        done

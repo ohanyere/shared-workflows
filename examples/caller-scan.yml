@@ -1,0 +1,9 @@
+name: scan caller
+on:
+  pull_request:
+permissions: {contents: read}
+concurrency: {group: 'caller-${{ github.workflow }}-${{ github.ref }}', cancel-in-progress: "${{ github.event_name == 'pull_request' }}"}
+jobs:
+  check:
+    uses: ohanyere/shared-workflows/.github/workflows/scan.yml@v1
+    with: {directory: .}

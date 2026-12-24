@@ -1,0 +1,18 @@
+name: Cached Go
+description: Install stable Go and cache modules and build results
+inputs:
+  directory:
+    description: Go module directory
+    default: .
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@0a12ed9d6a96ab950c8f026ed9f722fe0da7ef32
+      with:
+        go-version: stable
+        cache: true
+        cache-dependency-path: |
+          ${{ inputs.directory }}/go.mod
+          ${{ inputs.directory }}/go.sum
+    - shell: bash
+      run: echo 'GOMAXPROCS=2' >> "$GITHUB_ENV"

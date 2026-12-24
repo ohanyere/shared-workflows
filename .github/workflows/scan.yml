@@ -1,0 +1,44 @@
+name: scan
+on:
+  workflow_call:
+    inputs:
+      directory: {type: string, default: "."}
+      image: {type: string, default: ""}
+      allowlist: {type: string, default: ".trivyignore"}
+permissions:
+  contents: read
+concurrency:
+  group: scan-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ inputs.directory }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: ohanyere/shared-workflows
+          ref: ${{ github.repository == 'ohanyere/shared-workflows' && github.sha || 'v1' }}
+          path: .shared
+          persist-credentials: false
+      - uses: ./.shared/actions/setup-go-cached
+        with:
+          directory: ${{ inputs.directory }}
+      - run: bash .shared/scripts/tools.sh scan
+      - working-directory: ${{ inputs.directory }}
+        env:
+          IMAGE: ${{ inputs.image }}
+          IGNORE: ${{ inputs.allowlist }}
+        run: |
+          scan="$GITHUB_WORKSPACE/.shared/scripts/scan.sh"
+          bash "$scan" secrets "$GITHUB_WORKSPACE"
+          bash "$scan" fs .
+          if [[ -z "$IMAGE" && -f Dockerfile ]]; then
+            IMAGE=local/sample:"$GITHUB_SHA"
+            docker build -t "$IMAGE" .
+          fi
+          if [[ -n "$IMAGE" ]]; then bash "$scan" image "$IMAGE"; fi
+          if [[ -f go.mod ]]; then govulncheck ./...; fi

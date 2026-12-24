@@ -1,0 +1,7 @@
+# Move an existing pipeline
+
+Inventory required checks, module paths, policy roots, images and registry permissions. Start with caller-test-go.yml or caller-scan.yml beside current CI. Compare a good PR and a disposable failing PR before switching protection to caller-change-gate.yml. Remove duplicates after parity. Restore prior checks before removing the shared call during rollback.
+
+Consumers track @v1. Keep breaking changes on a new major and migrate a pilot before widening adoption. The composites and scripts are checked out at v1 for external callers. Pinning the workflow alone does not freeze that checkout. Use local references for this repository. For test-go.yml before a major tag exists, pin the workflow and its workflow-ref input to the same reviewed commit.
+
+For release automation copy caller-release.yml and protect version tags. Add a nonempty section headed `## vX.Y.Z` to CHANGELOG.md. Start with v0.x.y during development. Run `bash scripts/release.sh --dry-run v0.1.0` with a matching entry. When separately authorized, the same command without --dry-run creates the immutable version locally, moves its major and pushes both atomically to origin. Use a clean checkout and verify the target commit and monotonic version first. A rejected push leaves local tags to reconcile. Only a full tag push can publish notes. Never retarget a published patch tag. Protect the major against unauthorized updates.

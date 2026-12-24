@@ -1,0 +1,58 @@
+name: self-test
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: self-test-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-run
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  build:
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/build.yml
+    with: {directory: testdata/sample-service, image: 'sample:self-test'}
+  gate:
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: ./.github/workflows/change-gate.yml
+    with:
+      directory: testdata/sample-service
+      preview.enabled: true
+  deploy:
+    needs: [build, gate]
+    if: github.event_name == 'push'
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/deploy.yml
+    with: {environment: sample, dry-run: true}
+  release:
+    permissions:
+      contents: write
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/release.yml
+    with: {directory: testdata/sample-service, dry-run: true, version: v1.2.3}
+  fixtures:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: ./actions/setup-go-cached
+        with:
+          directory: testdata/sample-service
+      - run: |
+          bash scripts/tools.sh scan
+          bash scripts/tools.sh policy
+          make e2e
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: fixture-logs
+          path: docs/evidence/fixtures/*.txt
+          if-no-files-found: error

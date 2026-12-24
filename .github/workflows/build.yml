@@ -1,0 +1,37 @@
+name: build
+on:
+  workflow_call:
+    inputs:
+      directory: {type: string, default: "."}
+      image: {type: string, required: true}
+      push: {type: boolean, default: false}
+permissions:
+  contents: read
+concurrency:
+  group: build-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ inputs.directory }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435
+      - if: inputs.push
+        env:
+          TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
+        run: |
+          test -n "$TOKEN"
+          printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83
+        with:
+          context: ${{ inputs.directory }}
+          tags: ${{ inputs.image }}
+          push: ${{ inputs.push }}
+          load: ${{ !inputs.push }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max,ignore-error=true

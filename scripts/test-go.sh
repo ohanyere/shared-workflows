@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+set -euo pipefail
+go test -p 1 -race ./...

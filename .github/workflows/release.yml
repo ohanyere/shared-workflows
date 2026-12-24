@@ -1,0 +1,51 @@
+name: release
+on:
+  workflow_call:
+    inputs:
+      directory: {type: string, default: "."}
+      dry-run: {type: boolean, default: false}
+      version: {type: string, default: ""}
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ inputs.directory }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: ohanyere/shared-workflows
+          ref: ${{ github.repository == 'ohanyere/shared-workflows' && github.sha || 'v1' }}
+          path: .shared
+          persist-credentials: false
+      - working-directory: ${{ inputs.directory }}
+        env:
+          DRY: ${{ inputs.dry-run }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [[ "$DRY" != true ]]; then
+            [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_TYPE" == tag ]]
+            VERSION="$GITHUB_REF_NAME"
+          fi
+          bash "$GITHUB_WORKSPACE/.shared/scripts/release.sh" --dry-run "$VERSION"
+  publish:
+    needs: validate
+    if: ${{ !inputs.dry-run && github.ref_type == 'tag' && github.event_name == 'push' }}
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - working-directory: ${{ inputs.directory }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          awk -v tag="$GITHUB_REF_NAME" '/^## / {show=($2==tag);next} show' CHANGELOG.md > "$RUNNER_TEMP/notes"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --notes-file "$RUNNER_TEMP/notes"
