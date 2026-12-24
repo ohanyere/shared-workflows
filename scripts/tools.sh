@@ -17,7 +17,7 @@ mkdir -p "$(go env GOPATH)/bin"
 case "$1" in
   scan)
     install_cli gitleaks/gitleaks 8.24.3 gitleaks_8.24.3_linux_x64.tar.gz gitleaks
-    install_cli aquasecurity/trivy 0.61.1 trivy_0.61.1_Linux-64bit.tar.gz trivy
+    install_cli aquasecurity/trivy 0.77.0 trivy_0.77.0_Linux-64bit.tar.gz trivy
     go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
     ;;
   policy)
